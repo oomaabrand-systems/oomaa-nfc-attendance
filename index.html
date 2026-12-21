@@ -169,7 +169,7 @@
     const select = document.getElementById('student-select');
     select.innerHTML = '<option value="">Loading from Google Sheet...</option>';
     try {
-      const response = await fetch(apiUrl + '?action=getStudents');
+      const response = await fetch(apiUrl + '?action=getStudents', { redirect: 'follow' });
       const data = await response.json();
       select.innerHTML = '<option value="">-- Select Student --</option>';
       data.students.forEach(s => {
@@ -180,7 +180,7 @@
         select.appendChild(opt);
       });
     } catch (e) {
-      select.innerHTML = '<option value="">Error loading students</option>';
+      select.innerHTML = '<option value="">Error: ' + e.message + '</option>';
     }
   }
 
@@ -189,6 +189,8 @@
     try {
       const response = await fetch(apiUrl, {
         method: 'POST',
+        redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify(payload)
       });
       return await response.json();
@@ -196,6 +198,7 @@
       return { status: 'error', message: 'Network error: ' + e.message };
     }
   }
+
 
   function simulateTap() {
     handleCardRead('TEST-CARD-101');
