@@ -32,12 +32,12 @@
 
 <header>
   <h1>Oomaa Smart Tap</h1>
-  <button class="settings-btn" onclick="openSettings()">⚙️ Setup Links</button>
+  <button class="settings-btn" onclick="requirePin('settings')">🔒 Setup Links</button>
 </header>
 
 <div class="tabs">
   <button id="tab-tap" class="tab active" onclick="switchMode('tap')">Tap Attendance</button>
-  <button id="tab-reg" class="tab" onclick="switchMode('register')">Register Card</button>
+  <button id="tab-reg" class="tab" onclick="requirePin('register')">🔒 Register Card</button>
 </div>
 
 <div id="view-tap" class="card">
@@ -64,7 +64,7 @@
   <div class="modal-content">
     <h3 style="margin-top:0;">Backend Connection</h3>
     <label>1. Google Apps Script Web App URL (ends in /exec):</label>
-    <input type="text" id="api-url-input" placeholder="https://google.com..." />
+    <input type="text" id="api-url-input" placeholder="https://script.google.com/macros/s/..." />
     <label>2. Published Students CSV Link (from File > Share > Publish to web):</label>
     <input type="text" id="csv-url-input" placeholder="https://google.com" />
     <button class="btn-primary" onclick="saveSettings()">Save & Sync Students</button>
@@ -73,6 +73,8 @@
 </div>
 
 <script>
+  const ADMIN_PIN = "1234"; // Change this 4-digit PIN anytime
+  let isAdminUnlocked = false;
   let currentMode = 'tap';
   let apiUrl = localStorage.getItem('oomaa_api_url') || '';
   let csvUrl = localStorage.getItem('oomaa_csv_url') || '';
@@ -86,6 +88,19 @@
       loadStudents();
     }
   };
+
+  function requirePin(target) {
+    if (!isAdminUnlocked) {
+      const entered = prompt("Enter 4-Digit Admin PIN:");
+      if (entered !== ADMIN_PIN) {
+        if (entered !== null) alert("Incorrect Admin PIN!");
+        return;
+      }
+      isAdminUnlocked = true;
+    }
+    if (target === 'settings') openSettings();
+    if (target === 'register') switchMode('register');
+  }
 
   function openSettings() {
     document.getElementById('api-url-input').value = apiUrl;
@@ -114,6 +129,7 @@
 
   function switchMode(mode) {
     currentMode = mode;
+    if (mode === 'tap') isAdminUnlocked = false; // Auto-lock when returning to Tap screen
     document.getElementById('tab-tap').classList.toggle('active', mode === 'tap');
     document.getElementById('tab-reg').classList.toggle('active', mode === 'register');
     document.getElementById('view-tap').classList.toggle('hidden', mode !== 'tap');
@@ -199,50 +215,54 @@
       }
       const timeStr = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
       tappedToday[student.roll] = timeStr;
-localStorage.setItem('oomaa_tapped_' + new Date().toDateString(), JSON.stringify(tappedToday));
-sendToGoogleSheet({ action: 'tap', uid: uid });
-showStatus('tap', 'success', 'Welcome, ' + student.name + '! (' + timeStr + ')');
-} else {
-const select = document.getElementById('student-select');
-const roll = select.value;
-if (!roll) {
-showStatus('reg', 'error', 'Please select a student first!');
-return;
-}
-const existing = studentsCache.find(function(s) { return s.uid === uid && s.roll !== roll; });
-if (existing) {
-showStatus('reg', 'error', 'Card already assigned to ' + existing.name);
-return;
-}
-const idx = studentsCache.findIndex(function(s) { return s.roll === roll; });
-if (idx > -1) {
-studentsCache[idx].uid = uid;
-localStorage.setItem('oomaa_students', JSON.stringify(studentsCache));
-}
-sendToGoogleSheet({ action: 'register', roll: roll, uid: uid });
-showStatus('reg', 'success', 'Card linked to ' + studentsCache[idx].name + '!');
-renderDropdown();
-if (idx + 1 < studentsCache.length) {
-select.selectedIndex = idx + 2;
-}
-}
-}
-function showStatus(mode, type, msg) {
-const box = document.getElementById(mode === 'tap' ? 'tap-status' : 'reg-status');
-box.className = 'status-box status-' + type;
-box.innerText = msg;
-}
-function playBeep() {
-try {
-const ctx = new (window.AudioContext || window.webkitAudioContext)();
-const osc = ctx.createOscillator();
-osc.type = 'sine';
-osc.frequency.setValueAtTime(880, ctx.currentTime);
-osc.connect(ctx.destination);
-osc.start();
-osc.stop(ctx.currentTime + 0.12);
-} catch (e) {}
-}
+      localStorage.setItem('oomaa_tapped_' + new Date().toDateString(), JSON.stringify(tappedToday));
+
+      sendToGoogleSheet({ action: 'tap', uid: uid });
+      showStatus('tap', 'success', 'Welcome, ' + student.name + '! (' + timeStr + ')');
+    } else {
+      const select = document.getElementById('student-select');
+      const roll = select.value;
+      if (!roll) {
+        showStatus('reg', 'error', 'Please select a student first!');
+        return;
+      }
+      const existing = studentsCache.find(function(s) { return s.uid === uid && s.roll !== roll; });
+      if (existing) {
+        showStatus('reg', 'error', 'Card already assigned to ' + existing.name);
+        return;
+      }
+      const idx = studentsCache.findIndex(function(s) { return s.roll === roll; });
+      if (idx > -1) {
+        studentsCache[idx].uid = uid;
+        localStorage.setItem('oomaa_students', JSON.stringify(studentsCache));
+      }
+      sendToGoogleSheet({ action: 'register', roll: roll, uid: uid });
+      showStatus('reg', 'success', 'Card linked to ' + studentsCache[idx].name + '!');
+      renderDropdown();
+      if (idx + 1 < studentsCache.length) {
+        select.selectedIndex = idx + 2;
+      }
+    }
+  }
+
+  function showStatus(mode, type, msg) {
+    const box = document.getElementById(mode === 'tap' ? 'tap-status' : 'reg-status');
+    box.className = 'status-box status-' + type;
+    box.innerText = msg;
+  }
+
+  function playBeep() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(880, ctx.currentTime);
+      osc.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.12);
+    } catch (e) {}
+  }
 </script>
 </body>
 </html>
+  
