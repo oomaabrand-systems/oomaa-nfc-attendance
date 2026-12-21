@@ -91,10 +91,10 @@
     document.getElementById('settings-modal').classList.add('hidden');
   }
 
-  function saveSettings() {
+    function saveSettings() {
     const val = document.getElementById('api-url-input').value.trim();
-    if (!val.startsWith('https://google.com')) {
-      alert('Please paste a valid Google Apps Script Web App URL.');
+    if (!val.includes('https://google.com') || !val.endsWith('/exec')) {
+      alert('Make sure you copied the full Web App URL ending in /exec');
       return;
     }
     apiUrl = val;
@@ -102,6 +102,7 @@
     closeSettings();
     if (currentMode === 'register') loadStudents();
   }
+
 
   function switchMode(mode) {
     currentMode = mode;
