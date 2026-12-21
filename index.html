@@ -40,7 +40,6 @@
   <button id="tab-reg" class="tab" onclick="switchMode('register')">Register Card</button>
 </div>
 
-<!-- ATTENDANCE MODE -->
 <div id="view-tap" class="card">
   <div class="nfc-ring">📲</div>
   <h2 style="margin:0 0 8px;">Ready to Scan</h2>
@@ -50,7 +49,6 @@
   <div id="tap-status" class="status-box"></div>
 </div>
 
-<!-- REGISTER MODE -->
 <div id="view-register" class="card hidden">
   <h2 style="margin:0 0 8px;">Link Card to Student</h2>
   <p style="color:#94a3b8; font-size:14px; margin:0 0 16px;">Select student below, then tap their printed card</p>
@@ -62,12 +60,11 @@
   <div id="reg-status" class="status-box"></div>
 </div>
 
-<!-- SETTINGS MODAL -->
 <div id="settings-modal" class="modal hidden">
   <div class="modal-content">
     <h3 style="margin-top:0;">Backend Connection</h3>
     <label>1. Google Apps Script Web App URL (ends in /exec):</label>
-    <input type="text" id="api-url-input" placeholder="https://google.com" />
+    <input type="text" id="api-url-input" placeholder="https://google.com..." />
     <label>2. Published Students CSV Link (from File > Share > Publish to web):</label>
     <input type="text" id="csv-url-input" placeholder="https://google.com" />
     <button class="btn-primary" onclick="saveSettings()">Save & Sync Students</button>
@@ -82,9 +79,12 @@
   let studentsCache = JSON.parse(localStorage.getItem('oomaa_students') || '[]');
   let tappedToday = JSON.parse(localStorage.getItem('oomaa_tapped_' + new Date().toDateString()) || '{}');
 
-  window.onload = () => {
-    if (!apiUrl || !csvUrl) openSettings();
-    else if (csvUrl) loadStudents();
+  window.onload = function() {
+    if (!apiUrl || !csvUrl) {
+      openSettings();
+    } else {
+      loadStudents();
+    }
   };
 
   function openSettings() {
@@ -122,14 +122,15 @@
   }
 
   async function loadStudents() {
-    if (!csvUrl) return openSettings();
+    if (!csvUrl) { openSettings(); return; }
     const select = document.getElementById('student-select');
     select.innerHTML = '<option value="">Syncing from Google Sheet...</option>';
     try {
-      const response = await fetch(csvUrl + '&t=' + Date.now());
+      const sep = csvUrl.includes('?') ? '&' : '?';
+      const response = await fetch(csvUrl + sep + 't=' + Date.now());
       const text = await response.text();
       const rows = text.trim().split('\n').slice(1);
-      studentsCache = rows.map(r => {
+      studentsCache = rows.map(function(r) {
         const cols = r.split(',');
         return {
           roll: (cols[0] || '').trim(),
@@ -137,7 +138,7 @@
           batch: (cols[2] || '').trim(),
           uid: (cols[4] || '').trim().toUpperCase()
         };
-      }).filter(s => s.roll);
+      }).filter(function(s) { return s.roll !== ''; });
       localStorage.setItem('oomaa_students', JSON.stringify(studentsCache));
       renderDropdown();
     } catch (e) {
@@ -148,11 +149,11 @@
   function renderDropdown() {
     const select = document.getElementById('student-select');
     select.innerHTML = '<option value="">-- Select Student --</option>';
-    studentsCache.forEach(s => {
+    studentsCache.forEach(function(s) {
       const tagStatus = s.uid ? ' ✅ [Linked]' : ' ⬜ [No Card]';
       const opt = document.createElement('option');
       opt.value = s.roll;
-      opt.textContent = `${s.roll} - ${s.name} (${s.batch})${tagStatus}`;
+      opt.textContent = s.roll + ' - ' + s.name + ' (' + s.batch + ')' + tagStatus;
       select.appendChild(opt);
     });
   }
@@ -168,7 +169,9 @@
       document.getElementById('start-nfc-btn').innerText = '✅ NFC Reader Active';
       document.getElementById('start-nfc-btn').style.background = '#059669';
       showStatus('tap', 'success', 'Reader active! Hold a card near the phone.');
-      ndef.onreading = event => handleCardRead(event.serialNumber || 'UNKNOWN');
+      ndef.onreading = function(event) {
+        handleCardRead(event.serialNumber || 'UNKNOWN');
+      };
     } catch (err) {
       showStatus('tap', 'error', 'NFC Error: ' + err.message);
     }
@@ -185,7 +188,7 @@
     playBeep();
 
     if (currentMode === 'tap') {
-      const student = studentsCache.find(s => s.uid === uid);
+      const student = studentsCache.find(function(s) { return s.uid === uid; });
       if (!student) {
         showStatus('tap', 'error', 'Unregistered Card! UID: ' + uid);
         return;
@@ -196,20 +199,22 @@
       }
       const timeStr = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
       tappedToday[student.roll] = timeStr;
-      localStorage.setItem('oomaa_tapped_' + new Date().toDateString(), JSON.stringify(tappedToday));
-
+localStorage.setItem('oomaa_tapped_' + new Date().toDateString(), JSON.stringify(tappedToday));
 sendToGoogleSheet({ action: 'tap', uid: uid });
 showStatus('tap', 'success', 'Welcome, ' + student.name + '! (' + timeStr + ')');
 } else {
 const select = document.getElementById('student-select');
 const roll = select.value;
-if (!roll) { showStatus('reg', 'error', 'Please select a student first!'); return; }
-const existing = studentsCache.find(s => s.uid === uid && s.roll !== roll);
+if (!roll) {
+showStatus('reg', 'error', 'Please select a student first!');
+return;
+}
+const existing = studentsCache.find(function(s) { return s.uid === uid && s.roll !== roll; });
 if (existing) {
 showStatus('reg', 'error', 'Card already assigned to ' + existing.name);
 return;
 }
-const idx = studentsCache.findIndex(s => s.roll === roll);
+const idx = studentsCache.findIndex(function(s) { return s.roll === roll; });
 if (idx > -1) {
 studentsCache[idx].uid = uid;
 localStorage.setItem('oomaa_students', JSON.stringify(studentsCache));
@@ -217,7 +222,9 @@ localStorage.setItem('oomaa_students', JSON.stringify(studentsCache));
 sendToGoogleSheet({ action: 'register', roll: roll, uid: uid });
 showStatus('reg', 'success', 'Card linked to ' + studentsCache[idx].name + '!');
 renderDropdown();
-if (idx + 1 < studentsCache.length) select.selectedIndex = idx + 2;
+if (idx + 1 < studentsCache.length) {
+select.selectedIndex = idx + 2;
+}
 }
 }
 function showStatus(mode, type, msg) {
