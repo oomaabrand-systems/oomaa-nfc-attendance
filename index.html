@@ -164,13 +164,35 @@
     }
   }
 
+  function callScript(params) {
+    return new Promise((resolve, reject) => {
+      if (!apiUrl) { openSettings(); return reject(new Error('Set Web App URL first.')); }
+      const cbName = 'cb_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+      const query = new URLSearchParams({ ...params, callback: cbName }).toString();
+      const script = document.createElement('script');
+
+      window[cbName] = function(data) {
+        delete window[cbName];
+        script.remove();
+        resolve(data);
+      };
+
+      script.onerror = function() {
+        delete window[cbName];
+        script.remove();
+        reject(new Error('Connection blocked. Check Web App URL.'));
+      };
+
+      script.src = apiUrl + (apiUrl.includes('?') ? '&' : '?') + query;
+      document.body.appendChild(script);
+    });
+  }
+
   async function loadStudents() {
-    if (!apiUrl) return openSettings();
     const select = document.getElementById('student-select');
     select.innerHTML = '<option value="">Loading from Google Sheet...</option>';
     try {
-      const response = await fetch(apiUrl + '?action=getStudents', { redirect: 'follow' });
-      const data = await response.json();
+      const data = await callScript({ action: 'getStudents' });
       select.innerHTML = '<option value="">-- Select Student --</option>';
       data.students.forEach(s => {
         const tagStatus = s.uid ? ' ✅ [Linked]' : ' ⬜ [No Card]';
@@ -185,19 +207,13 @@
   }
 
   async function postToSheet(payload) {
-    if (!apiUrl) { openSettings(); return { status: 'error', message: 'Set Web App URL first.' }; }
     try {
-      const response = await fetch(apiUrl, {
-        method: 'POST',
-        redirect: 'follow',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify(payload)
-      });
-      return await response.json();
+      return await callScript(payload);
     } catch (e) {
-      return { status: 'error', message: 'Network error: ' + e.message };
+      return { status: 'error', message: e.message };
     }
   }
+
 
 
   function simulateTap() {
