@@ -188,11 +188,13 @@
     });
   }
 
-  async function loadStudents() {
+    async function loadStudents() {
+    if (!apiUrl) return openSettings();
     const select = document.getElementById('student-select');
     select.innerHTML = '<option value="">Loading from Google Sheet...</option>';
     try {
-      const data = await callScript({ action: 'getStudents' });
+      const response = await fetch(apiUrl + '?action=getStudents');
+      const data = await response.json();
       select.innerHTML = '<option value="">-- Select Student --</option>';
       data.students.forEach(s => {
         const tagStatus = s.uid ? ' ✅ [Linked]' : ' ⬜ [No Card]';
@@ -207,12 +209,16 @@
   }
 
   async function postToSheet(payload) {
+    if (!apiUrl) { openSettings(); return { status: 'error', message: 'Set Web App URL first.' }; }
     try {
-      return await callScript(payload);
+      const query = new URLSearchParams(payload).toString();
+      const response = await fetch(apiUrl + '?' + query);
+      return await response.json();
     } catch (e) {
-      return { status: 'error', message: e.message };
+      return { status: 'error', message: 'Network error: ' + e.message };
     }
   }
+
 
 
 
