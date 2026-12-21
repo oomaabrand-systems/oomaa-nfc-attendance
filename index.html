@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Oomaa Smart Tap Attendance</title>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; background: #0f172a; color: #f8fafc; display: flex; flex-direction: column; min-height: 100vh; }
+    header { background: #1e293b; padding: 16px 20px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; }
+    header h1 { margin: 0; font-size: 18px; color: #38bdf8; }
+    .settings-btn { background: #334155; color: #fff; border: none; padding: 8px 12px; border-radius: 8px; cursor: pointer; font-size: 13px; }
+    .tabs { display: flex; background: #1e293b; padding: 6px; margin: 16px; border-radius: 12px; gap: 6px; }
+    .tab { flex: 1; padding: 12px; text-align: center; border-radius: 8px; border: none; background: transparent; color: #94a3b8; font-weight: 600; font-size: 14px; cursor: pointer; }
+    .tab.active { background: #0284c7; color: #fff; }
+    .card { background: #1e293b; margin: 0 16px 16px; padding: 24px; border-radius: 16px; text-align: center; border: 1px solid #334155; flex: 1; display: flex; flex-direction: column; justify-content: center; }
+    .nfc-ring { width: 140px; height: 140px; border-radius: 50%; background: rgba(56, 189, 248, 0.12); border: 3px dashed #38bdf8; margin: 0 auto 20px; display: flex; align-items: center; justify-content: center; font-size: 48px; animation: pulse 2s infinite; }
+    @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.05); } 100% { transform: scale(1); } }
+    .btn-primary { background: #0284c7; color: #fff; border: none; padding: 14px 20px; border-radius: 10px; font-size: 16px; font-weight: 600; width: 100%; cursor: pointer; margin-top: 10px; }
+    .btn-secondary { background: #334155; color: #e2e8f0; border: none; padding: 10px 16px; border-radius: 8px; font-size: 13px; width: 100%; cursor: pointer; margin-top: 12px; }
+    select, input { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #475569; background: #0f172a; color: #fff; font-size: 15px; margin-bottom: 14px; }
+    .status-box { margin-top: 20px; padding: 16px; border-radius: 12px; font-weight: 600; font-size: 16px; display: none; }
+    .status-success { background: #065f46; color: #a7f3d0; border: 1px solid #10b981; display: block; }
+    .status-error { background: #7f1d1d; color: #fecaca; border: 1px solid #ef4444; display: block; }
+    .status-warn { background: #78350f; color: #fde68a; border: 1px solid #f59e0b; display: block; }
+    .hidden { display: none !important; }
+    .modal { position: fixed; inset: 0; background: rgba(0,0,0,0.85); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 50; }
+    .modal-content { background: #1e293b; padding: 24px; border-radius: 16px; width: 100%; max-width: 420px; border: 1px solid #334155; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Oomaa Smart Tap</h1>
+  <button class="settings-btn" onclick="openSettings()">⚙️ Setup URL</button>
+</header>
+
+<div class="tabs">
+  <button id="tab-tap" class="tab active" onclick="switchMode('tap')">Tap Attendance</button>
+  <button id="tab-reg" class="tab" onclick="switchMode('register')">Register Card</button>
+</div>
+
+<!-- ATTENDANCE MODE -->
+<div id="view-tap" class="card">
+  <div class="nfc-ring">📲</div>
+  <h2 style="margin:0 0 8px;">Ready to Scan</h2>
+  <p style="color:#94a3b8; font-size:14px; margin:0 0 20px;">Tap student NFC card on the back of this phone</p>
+  <button id="start-nfc-btn" class="btn-primary" onclick="startNFC()">Activate NFC Reader</button>
+  <button class="btn-secondary" onclick="simulateTap()">🧪 Simulate Test Tap (No Card Needed)</button>
+  <div id="tap-status" class="status-box"></div>
+</div>
+
+<!-- REGISTER MODE -->
+<div id="view-register" class="card hidden">
+  <h2 style="margin:0 0 8px;">Link Card to Student</h2>
+  <p style="color:#94a3b8; font-size:14px; margin:0 0 16px;">Select student below, then tap their printed card</p>
+  <select id="student-select">
+    <option value="">Loading students...</option>
+  </select>
+  <button class="btn-secondary" onclick="loadStudents()" style="margin-top:0; margin-bottom:12px;">🔄 Refresh Student List</button>
+  <button class="btn-secondary" onclick="simulateRegister()">🧪 Simulate Card Link (Test)</button>
+  <div id="reg-status" class="status-box"></div>
+</div>
+
+<!-- SETTINGS MODAL -->
+<div id="settings-modal" class="modal hidden">
+  <div class="modal-content">
+    <h3 style="margin-top:0;">Backend Connection</h3>
+    <p style="font-size:13px; color:#94a3b8;">Paste your Google Apps Script Web App URL below:</p>
+    <input type="text" id="api-url-input" placeholder="https://google.com..." />
+    <button class="btn-primary" onclick="saveSettings()">Save & Connect</button>
+    <button class="btn-secondary" onclick="closeSettings()">Cancel</button>
+  </div>
+</div>
+
+<script>
+  let currentMode = 'tap';
+  let apiUrl = localStorage.getItem('oomaa_api_url') || '';
+  let nfcActive = false;
+
+  window.onload = () => {
+    if (!apiUrl) openSettings();
+  };
+
+  function openSettings() {
+    document.getElementById('api-url-input').value = apiUrl;
+    document.getElementById('settings-modal').classList.remove('hidden');
+  }
+
+  function closeSettings() {
+    document.getElementById('settings-modal').classList.add('hidden');
+  }
+
+  function saveSettings() {
+    const val = document.getElementById('api-url-input').value.trim();
+    if (!val.startsWith('https://google.com')) {
+      alert('Please paste a valid Google Apps Script Web App URL.');
+      return;
+    }
+    apiUrl = val;
+    localStorage.setItem('oomaa_api_url', apiUrl);
+    closeSettings();
+    if (currentMode === 'register') loadStudents();
+  }
+
+  function switchMode(mode) {
+    currentMode = mode;
+    document.getElementById('tab-tap').classList.toggle('active', mode === 'tap');
+    document.getElementById('tab-reg').classList.toggle('active', mode === 'register');
+    document.getElementById('view-tap').classList.toggle('hidden', mode !== 'tap');
+    document.getElementById('view-register').classList.toggle('hidden', mode !== 'register');
+    if (mode === 'register') loadStudents();
+  }
+
+  async function startNFC() {
+    if (!('NDEFReader' in window)) {
+      showStatus('tap', 'error', 'Web NFC is only supported on Chrome for Android.');
+      return;
+    }
+    try {
+      const ndef = new NDEFReader();
+      await ndef.scan();
+      nfcActive = true;
+      document.getElementById('start-nfc-btn').innerText = '✅ NFC Reader Active';
+      document.getElementById('start-nfc-btn').style.background = '#059669';
+      showStatus('tap', 'success', 'Reader active! Hold a card near the phone.');
+
+      ndef.onreading = event => {
+        const uid = event.serialNumber || 'UNKNOWN';
+        handleCardRead(uid);
+      };
+    } catch (err) {
+      showStatus('tap', 'error', 'NFC Error: ' + err.message);
+    }
+  }
+
+  async function handleCardRead(uid) {
+    playBeep();
+    if (currentMode === 'tap') {
+      showStatus('tap', 'warn', 'Checking card ' + uid + '...');
+      const res = await postToSheet({ action: 'tap', uid: uid });
+      if (res.status === 'success') showStatus('tap', 'success', res.message);
+      else if (res.status === 'duplicate') showStatus('tap', 'warn', res.message);
+      else showStatus('tap', 'error', res.message);
+    } else {
+      const select = document.getElementById('student-select');
+      const roll = select.value;
+      if (!roll) {
+        showStatus('reg', 'error', 'Please select a student first!');
+        return;
+      }
+      showStatus('reg', 'warn', 'Linking card ' + uid + '...');
+      const res = await postToSheet({ action: 'register', roll: roll, uid: uid });
+      if (res.status === 'success') {
+        showStatus('reg', 'success', res.message);
+        if (select.selectedIndex < select.options.length - 1) {
+          select.selectedIndex += 1;
+        }
+      } else {
+        showStatus('reg', 'error', res.message);
+      }
+    }
+  }
+
+  async function loadStudents() {
+    if (!apiUrl) return openSettings();
+    const select = document.getElementById('student-select');
+    select.innerHTML = '<option value="">Loading from Google Sheet...</option>';
+    try {
+      const response = await fetch(apiUrl + '?action=getStudents');
+      const data = await response.json();
+      select.innerHTML = '<option value="">-- Select Student --</option>';
+      data.students.forEach(s => {
+        const tagStatus = s.uid ? ' ✅ [Linked]' : ' ⬜ [No Card]';
+        const opt = document.createElement('option');
+        opt.value = s.roll;
+        opt.textContent = `${s.roll} - ${s.name} (${s.batch})${tagStatus}`;
+        select.appendChild(opt);
+      });
+    } catch (e) {
+      select.innerHTML = '<option value="">Error loading students</option>';
+    }
+  }
+
+  async function postToSheet(payload) {
+    if (!apiUrl) { openSettings(); return { status: 'error', message: 'Set Web App URL first.' }; }
+    try {
+      const response = await fetch(apiUrl, {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
+      return await response.json();
+    } catch (e) {
+      return { status: 'error', message: 'Network error: ' + e.message };
+    }
+  }
+
+  function simulateTap() {
+    handleCardRead('TEST-CARD-101');
+  }
+
+  function simulateRegister() {
+    handleCardRead('TEST-CARD-101');
+  }
+
+  function showStatus(mode, type, msg) {
+    const box = document.getElementById(mode === 'tap' ? 'tap-status' : 'reg-status');
+    box.className = 'status-box status-' + type;
+    box.innerText = msg;
+  }
+
+  function playBeep() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+osc.frequency.setValueAtTime(880, ctx.currentTime);
+osc.connect(ctx.destination);
+osc.start();
+osc.stop(ctx.currentTime + 0.12);
+} catch (e) {}
+}
